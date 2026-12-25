@@ -2,16 +2,13 @@ import json
 import os
 import re
 from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
-
-from bonk_data import (API_URL, CONTRACTS, DEXSCREENER_URL, get_json, nested, parse_markets,
-                       parse_pools, pct)
+from bonk_data import (API_URL, CONTRACTS, DEXSCREENER_URL, get_json, nested, parse_markets, parse_pools, pct)
 
 # ─────────────────────────────── Config ───────────────────────────────
 LOGO_URL = "https://images.cryptorank.io/coins/150x150.bonk1672306100278.png"
