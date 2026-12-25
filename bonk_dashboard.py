@@ -293,7 +293,7 @@ if not price_usd:   # fallback: median of USD-quoted markets
 st.markdown(f"""
 <div class="hero"><img src="{LOGO_URL}" alt="Bonk logo"><div>
 <h1>Bonk (BONK) Markets Analytics</h1>
-<p>Spot trading of BONK across centralized and decentralized exchanges: volume, market share, pairs,
+<p>Spot trading of BONK across exchanges: volume, market share, pairs,
 order-book liquidity, on-chain pools and daily history.</p></div></div>
 <div class="links"><a href="https://www.bonkcoin.com/" target="_blank"><img src="{LOGO_URL}" alt="">Bonk Website</a>
 <a href="https://x.com/bonk_inu" target="_blank">𝕏 Bonk on X</a>
