@@ -58,6 +58,10 @@ html, body, .stApp {{font-family: 'Inter', 'Segoe UI', sans-serif;}}
 .kpi .l {{font-size:12px; font-weight:700; color:#78716c; text-transform:uppercase; letter-spacing:.04em;}}
 .kpi .v {{font-size:26px; font-weight:800; line-height:1.35; word-break:break-word;}}
 .kpi .s {{font-size:13px; font-weight:600;}}
+.sec {{background:#fff; border:1px solid #eee6dc; border-top:4px solid {ORANGE}; border-radius:14px;
+       padding:14px 20px; margin:30px 0 16px 0; width:100%; box-sizing:border-box; box-shadow:0 2px 10px rgba(28,25,23,.05);}}
+.sec .t {{font-size:22px; font-weight:800; line-height:1.3;}}
+.sec .d {{font-size:13px; font-weight:600; color:#78716c; margin-top:2px;}}
 [data-testid="stPlotlyChart"] {{background:#fff; border:1px solid #eee6dc; border-radius:14px; overflow:hidden;}}
 </style>
 """, unsafe_allow_html=True)
@@ -326,11 +330,16 @@ kpi(r[1], "Unique pairs", f"{f['pair'].nunique():,}", f"Top: {pair_agg['pair'].i
 kpi(r[2], "Top-3 exchange share", f"{ex_agg['share'].head(3).sum():.1f}%", ", ".join(ex_agg["exchange"].head(3)))
 kpi(r[3], f"Order-book depth (±{bands[_i2] * 100:g}%)", fmt_usd(depth_2), "Bids + asks, all markets")
 
-tab_over, tab_ex, tab_pair, tab_liq, tab_chain, tab_all = st.tabs(
-    ["Overview", "Exchanges", "Pairs & Quotes", "Liquidity", "On-chain", "All Markets"])
+def section(title, desc=""):
+    """Full-width title card; returns a container for the section's content."""
+    st.markdown(f'<div class="sec"><div class="t">{title}</div>'
+                f'<div class="d">{desc}</div></div>', unsafe_allow_html=True)
+    return st.container()
+
+
 
 # ════════════════════════════ Overview ═══════════════════════════════
-with tab_over:
+with section("Market Overview", "Volume and market share by exchange, over time and in the last 7 days"):
     c1, c2 = st.columns([3, 2])
     with c1:
         d = ex_agg.head(TOP_N).sort_values("volume")
@@ -387,7 +396,7 @@ with tab_over:
         st.caption("7d charts for treemap, pairs and exchanges appear once at least 2 days are recorded.")
 
 # ════════════════════════════ Exchanges ══════════════════════════════
-with tab_ex:
+with section("Exchange Analysis", "Momentum, liquidity map, volume quality and exchange summary"):
     top = ex_agg.head(TOP_N).iloc[::-1]
     names = top["exchange"].tolist()
     c1, c2 = st.columns(2)
@@ -514,7 +523,7 @@ def quote_of(pair):
     return parts[-1] if len(parts) > 1 else "Unknown"
 
 
-with tab_pair:
+with section("Pair &amp; Quote Currency Analysis", "Top pairs, quote currencies, price moves and pair × exchange heatmaps"):
     c1, c2 = st.columns(2)
     with c1:
         d = pair_agg.head(TOP_N).sort_values("volume")
@@ -612,7 +621,7 @@ with tab_pair:
         })
 
 # ═════════════════════════════ Liquidity ═════════════════════════════
-with tab_liq:
+with section("Liquidity &amp; Order Book Depth", "Resting orders near the market price and bid-ask spreads"):
     band = st.select_slider("Depth band (distance from price)", options=bands,
                             value=0.02 if 0.02 in bands else bands[len(bands) // 2],
                             format_func=lambda b: f"±{b * 100:g}%")
@@ -652,7 +661,7 @@ with tab_liq:
     st.caption("Depth is the USD value of resting bids and asks within the selected distance from the market price.")
 
 # ═════════════════════════════ On-chain ══════════════════════════════
-with tab_chain:
+with section("On-chain Pools &amp; Contracts", "Official BONK addresses and DEX pools across chains"):
     st.subheader("Official token addresses")
     st.caption("BONK is native to Solana. Versions on other chains are bridged representations.")
     st.dataframe(
@@ -703,7 +712,7 @@ with tab_chain:
                "kept separate from the exchange totals above to avoid double counting.")
 
 # ═══════════════════════════ All Markets ═════════════════════════════
-with tab_all:
+with section("All Markets", "Every listed market with price, volume, depth and fees"):
     bl = f"±{band * 100:g}%"
     t = f.sort_values("volume", ascending=False).copy()
     t["logo"] = t["exchange"].map(logo_for)
@@ -750,5 +759,7 @@ feedback, or by sharing it with others.</div>
 <img src="https://pbs.twimg.com/profile_images/2060406047391559681/sA9zPNKM_400x400.jpg" style="width:25px; height:25px; border-radius:50%;">
 <span>Built by: <a href="https://x.com/0xeman_raz" target="_blank">Eman Raz</a></span></div>
 <div style="background:#f5f5f4; border-left:5px solid #a8a29e; border-radius:10px; padding:12px; font-size:15px;">
-🎁 <b>Support / Tips:</b><br><code>0x621bd661e3d57da1c8237209824827f1027abf62</code></div>
+🎁 <b>Support / Tips:</b><br>
+<b>EVM:</b> <code>0x621bd661e3d57da1c8237209824827f1027abf62</code><br>
+<b>Solana:</b> <code>5jgXpaVEoBsvVWseMts983PaDoDUNTzrJFfwhQLUGhsg</code></div>
 """, unsafe_allow_html=True)
