@@ -52,6 +52,7 @@ html, body, .stApp {{font-family: 'Inter', 'Segoe UI', sans-serif;}}
 .links a {{display:inline-block; margin:0 8px 8px 0; padding:6px 14px; border-radius:999px; background:#fff;
            border:1px solid #eadfd2; color:#1c1917; text-decoration:none; font-weight:600; font-size:14px;}}
 .links a:hover {{border-color:{ORANGE}; color:{ORANGE};}}
+.links img {{height:18px; width:18px; border-radius:4px; vertical-align:middle; margin-right:6px; object-fit:contain;}}
 .kpi {{background:#fff; border:1px solid #eee6dc; border-top:4px solid {ORANGE}; border-radius:14px;
        padding:14px 16px; margin-bottom:14px; min-height:132px; box-shadow:0 2px 10px rgba(28,25,23,.05);}}
 .kpi .l {{font-size:12px; font-weight:700; color:#78716c; text-transform:uppercase; letter-spacing:.04em;}}
@@ -76,6 +77,14 @@ EXCHANGE_LOGOS = {name: f"https://s2.coinmarketcap.com/static/img/exchanges/64x6
     "bithumb": 200, "mexc": 544, "gate": 302, "htx": 102, "bitfinex": 37, "bitstamp": 70, "bitvavo": 520,
 }.items()}
 EXCHANGE_LOGOS["bitget"] = "https://s2.coinmarketcap.com/static/img/coins/64x64/11092.png"
+
+
+EXCHANGE_LOGOS.update({
+    "bitrue": "https://images.cryptorank.io/funds/150x150.bitrue1669800831133.png",
+    "whitebit": "https://images.cryptorank.io/exchanges/150x150.white_bit_futures1671811346767.png",
+    "xt": "https://images.cryptorank.io/coins/150x150.xt_com_token1765441051463.png",
+    "bitunix": "https://images.cryptorank.io/exchanges/150x150.bitunix1743758313781.png",
+})
 
 
 def logo_for(name):
@@ -255,6 +264,13 @@ hist_all["day"] = hist_all["date"].dt.strftime("%Y-%m-%d")
 
 h7 = hist_all[hist_all["date"] >= hist_all["date"].max() - pd.Timedelta(days=6)].copy()
 n_days = h7["day"].nunique()
+_mx = hist_all["date"].max()
+hprev = hist_all[(hist_all["date"] < _mx - pd.Timedelta(days=6)) & (hist_all["date"] >= _mx - pd.Timedelta(days=13))]
+n_prev = hprev["day"].nunique()
+vol_prev7 = hprev["volume"].sum()
+ex_prev7 = hprev.groupby("exchange")["volume"].sum()
+HAS7 = n_days >= 2                      # 7d charts need at least two recorded days
+HAS_PREV = n_days >= 7 and n_prev >= 7  # week-over-week needs two full weeks
 vol_7d = h7["volume"].sum()
 ex_7d = h7.groupby("exchange")["volume"].sum().sort_values(ascending=False)
 pair_agg["volume_7d"] = pair_agg["pair"].map(h7.groupby("pair")["volume"].sum()).fillna(0)
@@ -278,27 +294,37 @@ st.markdown(f"""
 <h1>Bonk (BONK) Markets Analytics</h1>
 <p>Spot trading of BONK across centralized and decentralized exchanges: volume, market share, pairs,
 order-book liquidity, on-chain pools and daily history.</p></div></div>
-<div class="links"><a href="https://www.bonkcoin.com/" target="_blank">🌐 Bonk Website</a>
+<div class="links"><a href="https://www.bonkcoin.com/" target="_blank"><img src="{LOGO_URL}" alt="">Bonk Website</a>
 <a href="https://x.com/bonk_inu" target="_blank">𝕏 Bonk on X</a>
-<a href="https://www.coingecko.com/en/coins/bonk" target="_blank">📈 CoinGecko</a></div>
+<a href="https://www.coingecko.com/en/coins/bonk" target="_blank"><img src="https://www.google.com/s2/favicons?domain=coingecko.com&sz=64" alt="">CoinGecko</a></div>
 """, unsafe_allow_html=True)
 if data.get("last_updated"):
     st.caption(f"Last updated: {str(data['last_updated'])[:10]}")
 
 # ─────────────────────────────── KPIs ─────────────────────────────────
 vol_chg_total = (total_vol / total_prev - 1) * 100 if pd.notna(total_prev) and total_prev > 0 else None
-dex_share = f.loc[f["venue"] == "DEX", "volume"].sum() / total_vol * 100 if total_vol > 0 else 0
+_i2 = int(np.argmin([abs(b - 0.02) for b in bands]))
+
+
+def _depth2(a):
+    return float(a[_i2]) if isinstance(a, list) and _i2 < len(a) and a[_i2] is not None else 0.0
+
+
+depth_2 = f["depth_bid"].apply(_depth2).sum() + f["depth_ask"].apply(_depth2).sum()
 
 r = st.columns(4)
 kpi(r[0], "BONK price (USD)", f"${fmt_price(price_usd)}" if price_usd else "N/A", *change(price_chg, "24h ago"))
 kpi(r[1], "Volume (24h)", fmt_usd(total_vol), *change(vol_chg_total, "previous 24h"))
-kpi(r[2], "Volume (7d)", fmt_usd(vol_7d), f"{n_days} recorded day(s)")
+if HAS_PREV and vol_prev7 > 0:
+    kpi(r[2], "Volume (7d)", fmt_usd(vol_7d), *change((vol_7d / vol_prev7 - 1) * 100, "previous 7 days"))
+else:
+    kpi(r[2], "Volume (7d)", fmt_usd(vol_7d), f"{n_days} recorded day(s)")
 kpi(r[3], "Avg daily volume (7d)", fmt_usd(vol_7d / n_days), f"Total ÷ {n_days} day(s)")
 r = st.columns(4)
 kpi(r[0], "Exchanges", f"{f['exchange'].nunique():,}", f"{len(f):,} listed markets")
 kpi(r[1], "Unique pairs", f"{f['pair'].nunique():,}", f"Top: {pair_agg['pair'].iloc[0]}")
 kpi(r[2], "Top-3 exchange share", f"{ex_agg['share'].head(3).sum():.1f}%", ", ".join(ex_agg["exchange"].head(3)))
-kpi(r[3], "DEX share (24h)", f"{dex_share:.1f}%", f"CEX {100 - dex_share:.1f}%" if total_vol > 0 else "")
+kpi(r[3], f"Order-book depth (±{bands[_i2] * 100:g}%)", fmt_usd(depth_2), "Bids + asks, all markets")
 
 tab_over, tab_ex, tab_pair, tab_liq, tab_chain, tab_all = st.tabs(
     ["Overview", "Exchanges", "Pairs & Quotes", "Liquidity", "On-chain", "All Markets"])
@@ -348,6 +374,18 @@ with tab_over:
         fig.update_layout(coloraxis_showscale=False)
         show(fig, 520)
 
+    if HAS7:
+        venue_of = f.drop_duplicates("exchange").set_index("exchange")["venue"]
+        t7 = h7.groupby(["exchange", "pair"], as_index=False)["volume"].sum()
+        t7 = t7[t7["volume"] > 0].assign(venue=lambda d: d["exchange"].map(venue_of).fillna("Other"))
+        fig = px.treemap(t7, path=["venue", "exchange", "pair"], values="volume", color="volume",
+                         color_continuous_scale=SCALE, title="7d volume treemap (venue → exchange → pair)")
+        fig.update_traces(texttemplate="<b>%{label}</b><br>%{value:$,.0f}", textposition="middle center")
+        fig.update_layout(coloraxis_showscale=False)
+        show(fig, 520)
+    else:
+        st.caption("7d charts for treemap, pairs and exchanges appear once at least 2 days are recorded.")
+
 # ════════════════════════════ Exchanges ══════════════════════════════
 with tab_ex:
     top = ex_agg.head(TOP_N).iloc[::-1]
@@ -374,6 +412,33 @@ with tab_ex:
             logos_on_hbar(fig, d["exchange"].tolist())
             headroom(fig)
             show(fig, 520)
+    if HAS_PREV:
+        e7 = pd.DataFrame({"last": ex_7d, "prev": ex_prev7}).fillna(0)
+        e7 = e7[(e7["last"] > 0) | (e7["prev"] > 0)].nlargest(TOP_N, "last").iloc[::-1].rename_axis("exchange")
+        e7["chg"] = np.where(e7["prev"] > 0, (e7["last"] / e7["prev"] - 1) * 100, np.nan)
+        e7 = e7.reset_index()
+        c1, c2 = st.columns(2)
+        with c1:
+            d = e7.melt(id_vars="exchange", value_vars=["prev", "last"], var_name="period", value_name="usd")
+            d["period"] = d["period"].map({"prev": "Previous 7d", "last": "Last 7d"})
+            fig = px.bar(d, x="usd", y="exchange", color="period", barmode="group", orientation="h",
+                         color_discrete_map={"Previous 7d": YELLOW, "Last 7d": ORANGE},
+                         title="Momentum: last vs previous 7 days")
+            fig.update_layout(xaxis_title="Volume (USD)")
+            logos_on_hbar(fig, e7["exchange"].tolist())
+            show(fig, 520, legend_top=True)
+        with c2:
+            d = e7[e7["chg"].notna()].copy()
+            if not d.empty:
+                d["dir"] = np.where(d["chg"] >= 0, "Increase", "Decrease")
+                fig = px.bar(d, x="chg", y="exchange", color="dir", orientation="h",
+                             color_discrete_map={"Increase": ORANGE, "Decrease": RED},
+                             text=d["chg"].map(lambda v: f"{v:+.1f}%"), title="Volume change by exchange (7d)")
+                fig.update_traces(textposition="outside", cliponaxis=False)
+                fig.update_layout(showlegend=False, xaxis_title="Change (%)")
+                logos_on_hbar(fig, d["exchange"].tolist())
+                headroom(fig)
+                show(fig, 520)
     c1, c2 = st.columns(2)
     with c1:
         fig = px.scatter(ex_agg[ex_agg["volume"] > 0], x="markets", y="volume", size="volume", color="share",
@@ -392,6 +457,14 @@ with tab_ex:
             fig.update_layout(xaxis_title=None, yaxis_title="Volume (USD)")
             show(fig, legend_top=True)
 
+    if HAS7:
+        s7 = ex_agg[["exchange", "markets"]].assign(volume_7d=ex_agg["exchange"].map(ex_7d).fillna(0))
+        s7 = s7[s7["volume_7d"] > 0].assign(share=lambda d: d["volume_7d"] / d["volume_7d"].sum() * 100)
+        fig = px.scatter(s7, x="markets", y="volume_7d", size="volume_7d", color="share", hover_name="exchange",
+                         color_continuous_scale=SCALE, size_max=55, log_y=True,
+                         title="Liquidity map: markets vs 7d volume")
+        fig.update_layout(yaxis_title="Volume (USD, log)", xaxis_title="Listed markets")
+        show(fig)
     c1, c2 = st.columns(2)
     with c1:
         d = ex_agg.nlargest(TOP_N, "markets").sort_values("markets")
@@ -415,16 +488,17 @@ with tab_ex:
 
     st.subheader("Exchange summary")
     st.dataframe(
-        ex_agg.assign(logo=ex_agg["exchange"].map(logo_for)).rename(columns={
+        ex_agg.assign(logo=ex_agg["exchange"].map(logo_for), volume_7d=ex_agg["exchange"].map(ex_7d).fillna(0)).rename(columns={
             "logo": "Logo", "exchange": "Exchange", "venue": "Type", "volume": "Volume 24h",
-            "volume_prev": "Previous 24h", "vol_chg": "Change %", "markets": "Markets",
+            "volume_prev": "Previous 24h", "volume_7d": "Volume 7d", "vol_chg": "Change %", "markets": "Markets",
             "pairs": "Pairs", "share": "Share %"})[
-            ["Logo", "Exchange", "Type", "Volume 24h", "Previous 24h", "Change %", "Markets", "Pairs", "Share %"]],
+            ["Logo", "Exchange", "Type", "Volume 24h", "Volume 7d", "Previous 24h", "Change %", "Markets", "Pairs", "Share %"]],
         width="stretch", hide_index=True,
         column_config={
             "Logo": st.column_config.ImageColumn(width="small"),
             "Volume 24h": st.column_config.NumberColumn(format="$%.0f"),
             "Previous 24h": st.column_config.NumberColumn(format="$%.0f"),
+            "Volume 7d": st.column_config.NumberColumn(format="$%.0f"),
             "Change %": st.column_config.NumberColumn(format="%+.2f%%"),
             "Share %": st.column_config.ProgressColumn(format="%.2f%%", min_value=0, max_value=100),
         })
@@ -452,6 +526,21 @@ with tab_pair:
         show(fig, 500)
     with c2:
         show(donut(top_with_others(pair_agg.set_index("pair")["volume"], TOP_GROUPS), "24h share by pair"), 500)
+
+    if HAS7:
+        p7 = h7.groupby("pair").agg(volume=("volume", "sum"), exchanges=("exchange", "nunique")).reset_index()
+        p7 = p7[p7["volume"] > 0]
+        c1, c2 = st.columns(2)
+        with c1:
+            d = p7.nlargest(TOP_N, "volume").sort_values("volume")
+            fig = px.bar(d, x="volume", y="pair", orientation="h", color="exchanges", color_continuous_scale=SCALE,
+                         text=d["volume"].map(fmt_usd), title="Top pairs by 7d volume (color = exchanges)")
+            fig.update_traces(textposition="outside", cliponaxis=False)
+            fig.update_layout(yaxis_title=None, xaxis_title="Volume (USD)")
+            headroom(fig)
+            show(fig, 500)
+        with c2:
+            show(donut(top_with_others(p7.set_index("pair")["volume"], TOP_GROUPS), "7d share by pair"), 500)
 
     top_pairs = hist_all.groupby("pair")["volume"].sum().nlargest(TOP_GROUPS).index.tolist()
     ph = hist_all.assign(grp=np.where(hist_all["pair"].isin(top_pairs), hist_all["pair"], "Others"))
@@ -500,6 +589,14 @@ with tab_pair:
     fig = px.imshow(np.log10(hm.where(hm > 0)), aspect="auto", color_continuous_scale=SCALE,
                     labels=dict(color="log10(USD)"), title="Pair × exchange heatmap (24h, log10)")
     show(fig, 500)
+
+    if HAS7:
+        hm7 = h7.pivot_table(index="pair", columns="exchange", values="volume", aggfunc="sum", fill_value=0)
+        hm7 = hm7.reindex(index=hm7.sum(axis=1).nlargest(TOP_N).index,
+                          columns=hm7.sum(axis=0).nlargest(TOP_N).index).fillna(0)
+        fig = px.imshow(np.log10(hm7.where(hm7 > 0)), aspect="auto", color_continuous_scale=SCALE,
+                        labels=dict(color="log10(USD)"), title="Pair × exchange heatmap (7d, log10)")
+        show(fig, 500)
 
     st.subheader("Pair summary")
     st.dataframe(
